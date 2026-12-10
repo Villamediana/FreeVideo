@@ -65,6 +65,9 @@ import com.villamediana.sound.ui.theme.sc
 
 internal val ThumbShape = RoundedCornerShape(16.dp)
 
+/** The home's thumbnails: from edge to edge of the screen, square. */
+internal val EdgeShape = RoundedCornerShape(0.dp)
+
 /** "AO VIVO" on a picture: one warm red that reads on any thumbnail, in both themes. */
 private val LiveRed = Color(0xFFC94F43)
 internal val SmallThumbShape = RoundedCornerShape(12.dp)
@@ -93,6 +96,8 @@ fun VideoThumb(
     compact: Boolean = false,
     origin: ThumbBounds? = null,
     previewing: Boolean = false,
+    /** While [previewing]: the video itself plays (no sound) instead of its frames flipping by. */
+    moving: Boolean = false,
 ) {
     var loaded by remember(video.thumbnailUrl) { mutableStateOf(false) }
     Box(
@@ -109,7 +114,9 @@ fun VideoThumb(
             onSuccess = { loaded = true },
             modifier = Modifier.fillMaxSize(),
         )
-        if (previewing && !video.live) Flipbook(video, Modifier.fillMaxSize())
+        if (previewing && !video.live) {
+            if (moving) LivePreview(video, Modifier.fillMaxSize()) else Flipbook(video, Modifier.fillMaxSize())
+        }
         when {
             video.live -> Badge(stringResource(R.string.tube_live), LiveRed, Color.White, compact)
             video.durationMs > 0 -> Badge(formatDuration(video.durationMs), Color.Black.copy(alpha = 0.78f), Color.White, compact)
@@ -178,6 +185,10 @@ fun VideoCard(
     showChannel: Boolean = true,
     /** It waits in the middle of the screen: its thumbnail flips through the video. */
     previewing: Boolean = false,
+    /** While [previewing], the video plays (no sound) instead ([LivePreview]). */
+    moving: Boolean = false,
+    /** The picture from edge to edge of the screen, square corners (the home). */
+    edge: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     val res = resources()
@@ -196,12 +207,20 @@ fun VideoCard(
                     onMore()
                 },
             )
-            .padding(horizontal = Dimens.Gutter)
-            .padding(top = 6.dp, bottom = 18.dp),
+            .padding(horizontal = if (edge) 0.dp else Dimens.Gutter)
+            .padding(top = if (edge) 0.dp else 6.dp, bottom = if (edge) 20.dp else 18.dp),
     ) {
-        VideoThumb(video, Modifier.fillMaxWidth(), progress = progress, origin = origin, previewing = previewing)
+        VideoThumb(
+            video,
+            Modifier.fillMaxWidth(),
+            progress = progress,
+            origin = origin,
+            previewing = previewing,
+            moving = moving,
+            shape = if (edge) EdgeShape else ThumbShape,
+        )
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(horizontal = if (edge) Dimens.Gutter else 0.dp), verticalAlignment = Alignment.Top) {
             if (showChannel) {
                 ChannelAvatar(
                     video.channelAvatar,

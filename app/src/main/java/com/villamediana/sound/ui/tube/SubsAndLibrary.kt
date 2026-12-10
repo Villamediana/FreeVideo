@@ -191,6 +191,7 @@ fun SubsScreen(vm: SubsViewModel = viewModel()) {
                         onMore = { menu = VideoMenuTarget(v, feedback = false) },
                         progress = watched[v.id] ?: 0f,
                         onChannel = v.channelUrl?.let { url -> { nav.openChannel(url, v.channelName, v.channelAvatar) } },
+                        edge = true,
                     )
                 }
                 if (state.loading && state.videos.isEmpty()) items(3, key = { "sk$it" }) { SkeletonCard() }

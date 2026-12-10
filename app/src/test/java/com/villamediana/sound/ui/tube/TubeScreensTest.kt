@@ -67,6 +67,10 @@ class TubeScreensTest {
         rule.onAllNodesWithText(str(R.string.tube_chip_all)).onFirst().assertExists()
         rule.onAllNodesWithContentDescription(str(R.string.tube_tab_subs)).onFirst().assertExists()
 
+        // Shorts: the tab opens (black page; the line loads from the network, or says it can't).
+        rule.onAllNodesWithContentDescription(str(R.string.tube_tab_shorts)).onFirst().performClick()
+        rule.waitForIdle()
+
         // Subscriptions: none yet.
         rule.onAllNodesWithContentDescription(str(R.string.tube_tab_subs)).onFirst().performClick()
         waitFor(str(R.string.tube_subs_empty_title))
@@ -86,6 +90,10 @@ class TubeScreensTest {
         rule.onAllNodesWithContentDescription(str(R.string.tube_settings)).onFirst().performClick()
         waitFor(str(R.string.tube_set_quality))
         rule.onNodeWithText("720p").assertExists()
+        // 1.7: moving previews, sponsors skipped, new-video alerts.
+        rule.onAllNodesWithText(str(R.string.tube_set_live_preview)).onFirst().assertExists()
+        rule.onAllNodesWithText(str(R.string.tube_set_skip_sponsors)).onFirst().assertExists()
+        rule.onAllNodesWithText(str(R.string.tube_set_new_video_alerts)).onFirst().assertExists()
         // The language: the phone's, Português, Español, English.
         rule.onAllNodesWithText(str(R.string.tube_set_language)).onFirst().assertExists()
         rule.onAllNodesWithText("Español").onFirst().assertExists()

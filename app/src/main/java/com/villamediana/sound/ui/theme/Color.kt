@@ -38,54 +38,60 @@ data class SoundPalette(
 )
 
 object SoundPalettes {
-    /** FreeVideo light — paper: warm off-white, ink-brown text instead of black, pen-blue ink for what is chosen. */
+    /**
+     * FreeVideo light (1.7) — neutral: clean white, near-black text, a clear blue for what is chosen.
+     * No tint of its own: the thumbnails bring the color.
+     */
     val Light = SoundPalette(
         isLight = true,
-        ink = Color(0xFFFAF7F1),
-        surface1 = Color(0xFFF2EDE4),
-        surface2 = Color(0xFFFFFDF9),
-        surface3 = Color(0xFFE9E3D8),
-        hairline = Color(0xFFE7E0D4),
-        text = Color(0xFF2E2A25),
-        textMuted = Color(0xFF6F675C),
-        textFaint = Color(0xFFA59C8F),
-        accent = Color(0xFF3F5B83),
-        accentPressed = Color(0xFF344C6E),
+        ink = Color(0xFFFFFFFF),
+        surface1 = Color(0xFFF1F1F3),
+        surface2 = Color(0xFFFFFFFF),
+        surface3 = Color(0xFFE4E4E8),
+        hairline = Color(0xFFE9E9ED),
+        text = Color(0xFF0F0F12),
+        textMuted = Color(0xFF5E5F67),
+        textFaint = Color(0xFF9A9BA3),
+        accent = Color(0xFF2D5BD8),
+        accentPressed = Color(0xFF2449B0),
         onAccent = Color(0xFFFFFFFF),
-        accentSoft = Color(0x1F3F5B83),
-        mint = Color(0xFF3F5B83),
+        accentSoft = Color(0x1F2D5BD8),
+        mint = Color(0xFF2D5BD8),
         onMint = Color(0xFFFFFFFF),
-        lyric = Color(0xFF3F5B83),
-        danger = Color(0xFFC4554A),
-        scrim = Color(0x552E2A25),
-        softTop = Color(0xFFEEF0F3),
-        softBottom = Color(0xFFF8F6F2),
-        washAlpha = 0.26f,
+        lyric = Color(0xFF2D5BD8),
+        danger = Color(0xFFD93F3F),
+        scrim = Color(0x66000000),
+        softTop = Color(0xFFEEF2FB),
+        softBottom = Color(0xFFF7F7F9),
+        washAlpha = 0.22f,
     )
 
-    /** FreeVideo dark — paper at night: warm charcoal (not black), cream text, pale pen-blue. */
+    /**
+     * FreeVideo dark (1.7, the default) — cinema: near-black and neutral (no brown), bright text, a
+     * clear light blue. Videos look their best on it.
+     */
     val Dark = SoundPalette(
         isLight = false,
-        ink = Color(0xFF1C1A17),
-        surface1 = Color(0xFF26231F),
-        surface2 = Color(0xFF2D2A25),
-        surface3 = Color(0xFF38342E),
-        hairline = Color(0xFF34302A),
-        text = Color(0xFFF1EBE0),
-        textMuted = Color(0xFFB7AEA0),
-        textFaint = Color(0xFF7E766A),
-        accent = Color(0xFFA9BCD8),
-        accentPressed = Color(0xFF97ABC9),
-        onAccent = Color(0xFF1C1A17),
-        accentSoft = Color(0x29A9BCD8),
-        mint = Color(0xFFA9BCD8),
-        onMint = Color(0xFF1C1A17),
+        ink = Color(0xFF0E0E10),
+        surface1 = Color(0xFF1B1B1E),
+        surface2 = Color(0xFF222226),
+        surface3 = Color(0xFF2D2D32),
+        hairline = Color(0xFF232327),
+        text = Color(0xFFF3F3F5),
+        textMuted = Color(0xFFA7A8AF),
+        textFaint = Color(0xFF6C6D74),
+        accent = Color(0xFF8AB4F8),
+        accentPressed = Color(0xFF79A3E8),
+        onAccent = Color(0xFF0E0E10),
+        accentSoft = Color(0x298AB4F8),
+        mint = Color(0xFF8AB4F8),
+        onMint = Color(0xFF0E0E10),
         lyric = Color(0xFFF3DD9C),
-        danger = Color(0xFFF08A7E),
-        scrim = Color(0xA6000000),
-        softTop = Color(0xFF332824),
-        softBottom = Color(0xFF211E1A),
-        washAlpha = 0.36f,
+        danger = Color(0xFFFF7A70),
+        scrim = Color(0xB3000000),
+        softTop = Color(0xFF1C2333),
+        softBottom = Color(0xFF141418),
+        washAlpha = 0.34f,
     )
 }
 
@@ -94,19 +100,19 @@ data class AccentDef(val id: String, val light: Color, val dark: Color, val play
 
 object SoundAccents {
     /**
-     * FreeVideo's, all quiet: muted mid-tones on paper, light pastels at night. Pen-blue ink ("ink")
-     * first; FreeSong's ids are kept so a saved choice still reads.
+     * FreeVideo's (1.7): clear, lively hues on the neutral backgrounds. The blue ("ink") first;
+     * FreeSong's ids are kept so a saved choice still reads.
      */
     val all = listOf(
-        AccentDef("ink", Color(0xFF3F5B83), Color(0xFFA9BCD8)),
-        AccentDef("ember", Color(0xFFCF6A58), Color(0xFFF2A08F)),
-        AccentDef("orange", Color(0xFFC97A3E), Color(0xFFF3B27E)),
-        AccentDef("gold", Color(0xFFB38B32), Color(0xFFEACB7E)),
-        AccentDef("green", Color(0xFF5E9874), Color(0xFFA3D2B2)),
-        AccentDef("teal", Color(0xFF4E9396), Color(0xFF98CFD0)),
-        AccentDef("blue", Color(0xFF5C80BE), Color(0xFFA8BEE9)),
-        AccentDef("purple", Color(0xFF8A70C2), Color(0xFFC5B3EC)),
-        AccentDef("pink", Color(0xFFC46B8E), Color(0xFFEFAEC6)),
+        AccentDef("ink", Color(0xFF2D5BD8), Color(0xFF8AB4F8)),
+        AccentDef("ember", Color(0xFFE5533D), Color(0xFFFF8A75)),
+        AccentDef("orange", Color(0xFFE0701F), Color(0xFFFFB067)),
+        AccentDef("gold", Color(0xFFC7930A), Color(0xFFF5C85A)),
+        AccentDef("green", Color(0xFF1F9D5B), Color(0xFF6FD69C)),
+        AccentDef("teal", Color(0xFF0E9AA0), Color(0xFF5ED3D6)),
+        AccentDef("blue", Color(0xFF3D7BE0), Color(0xFF9CC2FF)),
+        AccentDef("purple", Color(0xFF7B4FE0), Color(0xFFC0A6FF)),
+        AccentDef("pink", Color(0xFFD6407A), Color(0xFFFF9CC4)),
     )
 
     /** Ids no longer offered ("red", "graphite") fall back to the ink. */

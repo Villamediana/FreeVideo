@@ -37,6 +37,10 @@ class SoundApplication : Application(), SingletonImageLoader.Factory {
         // What 1.1.0 cached could mix two files of a video (blocks in the picture): dropped once, off the main thread.
         graph.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.villamediana.sound.tube.player.VideoCache.purgeLegacy(this@SoundApplication) } }
         if (graph.updates.enabled) runCatching { com.villamediana.sound.update.UpdateCheckWorker.schedule(this) }
+        // A notification when a channel followed posts a new video (the setting can turn it off).
+        graph.scope.launch {
+            runCatching { com.villamediana.sound.tube.alerts.NewVideoWorker.schedule(this@SoundApplication, graph.tube.settings.current().newVideoAlerts) }
+        }
         // Android 12–13: a version ready installs itself once the app leaves the screen (14+ waits by itself).
         runCatching { com.villamediana.sound.update.UpdateIdleWorker.watch(this, graph.updates) }
     }

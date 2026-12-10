@@ -42,6 +42,10 @@ class FeedViewModel : ViewModel() {
         val chipLoadingMore: Boolean = false,
         /** The last "more" brought nothing (offline): the list waits and tries again. */
         val stalled: Boolean = false,
+        /** "Novos dos seus canais": the newest uploads of the channels followed. */
+        val uploads: List<VideoItem> = emptyList(),
+        /** The home's Shorts shelf. */
+        val shorts: List<VideoItem> = emptyList(),
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -141,11 +145,29 @@ class FeedViewModel : ViewModel() {
                 loadedAt = System.currentTimeMillis()
                 noted.clear()
                 if (first.isNotEmpty()) tube.feedCache.write(first)
+                loadShelves(newSession)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 _state.value = _state.value.copy(loading = false, refreshing = false, error = _state.value.entries.isEmpty())
             }
+        }
+    }
+
+    /** The shelves between the cards: new uploads of the channels followed, and Shorts. */
+    private fun loadShelves(session: FeedLoader.Session) {
+        viewModelScope.launch {
+            val uploads = runCatching { tube.feed.uploads(session) }.getOrDefault(emptyList())
+            if (this@FeedViewModel.session === session) _state.value = _state.value.copy(uploads = uploads)
+        }
+        viewModelScope.launch {
+            var shorts = runCatching { tube.feed.shortsShelf(session) }.getOrDefault(emptyList())
+            // Too few came along with the home: the Shorts line itself fills the shelf.
+            if (shorts.size < MIN_SHORTS) {
+                val more = runCatching { tube.shorts.next(tube.shorts.newSession(session.seed), 12) }.getOrDefault(emptyList())
+                shorts = (shorts + more).distinctBy { it.id }
+            }
+            if (this@FeedViewModel.session === session) _state.value = _state.value.copy(shorts = shorts.takeIf { it.size >= MIN_SHORTS }.orEmpty())
         }
     }
 
@@ -225,7 +247,12 @@ class FeedViewModel : ViewModel() {
         fun keep(e: FeedEngine.Entry) =
             if (channel) FeedEngine.channelKey(e.video.channelUrl, e.video.channelName) != key else e.video.id != video.id
         val s = _state.value
-        _state.value = s.copy(entries = s.entries.filter(::keep), chipEntries = s.chipEntries.filter(::keep))
+        _state.value = s.copy(
+            entries = s.entries.filter(::keep),
+            chipEntries = s.chipEntries.filter(::keep),
+            uploads = s.uploads.filter { keep(FeedEngine.Entry(it, 0.0, FeedEngine.Reason.Trending, emptySet())) },
+            shorts = s.shorts.filter { keep(FeedEngine.Entry(it, 0.0, FeedEngine.Reason.Trending, emptySet())) },
+        )
         tube.feedCache.write(_state.value.entries)
     }
 
@@ -243,6 +270,7 @@ class FeedViewModel : ViewModel() {
     private companion object {
         const val STALL_RETRY_MS = 4_000L
         const val IMPRESSION_FLUSH_MS = 4_000L
-        const val STALE_MS = 30 * 60_000L
+        const val STALE_MS = 15 * 60_000L
+        const val MIN_SHORTS = 4
     }
 }

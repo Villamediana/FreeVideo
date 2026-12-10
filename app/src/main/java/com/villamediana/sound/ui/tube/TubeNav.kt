@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 /** FreeVideo's pages. */
 @Serializable data object FeedRoute
 @Serializable data object SubsRoute
+@Serializable data object ShortsRoute
 @Serializable data object YouRoute
 @Serializable data object TubeSearchRoute
 @Serializable data object TubeSettingsRoute
@@ -116,6 +117,13 @@ class TubeNavigator internal constructor(val controller: NavHostController, inte
     fun openList(list: String) = go(VideoListRoute(list))
     fun openSubscriptionList() = go(SubscriptionListRoute)
 
+    /** The Shorts tab, starting at [shorts]`[start]` (the rest of them after it). */
+    fun openShorts(shorts: List<com.villamediana.sound.tube.online.VideoItem>, start: Int) {
+        ShortsInbox.pending = shorts to start
+        sheet.collapse()
+        switchTab(ShortsRoute)
+    }
+
     /** Bottom bar: a tab keeps its own back stack and state. */
     fun switchTab(route: Any) {
         controller.navigate(route) {
@@ -138,7 +146,7 @@ class TubeNavigator internal constructor(val controller: NavHostController, inte
 
 val LocalTubeNav = staticCompositionLocalOf<TubeNavigator> { error("TubeNavigator not provided") }
 
-internal fun NavDestination.isTab(): Boolean = hasRoute(FeedRoute::class) || hasRoute(SubsRoute::class) || hasRoute(YouRoute::class)
+internal fun NavDestination.isTab(): Boolean = hasRoute(FeedRoute::class) || hasRoute(ShortsRoute::class) || hasRoute(SubsRoute::class) || hasRoute(YouRoute::class)
 /** A page that takes the whole screen: no bottom bar, and the video's bar stays out of the way. */
 internal fun NavDestination.isFull(): Boolean = hasRoute(TubeSettingsRoute::class) || hasRoute(TubeProfileRoute::class)
 

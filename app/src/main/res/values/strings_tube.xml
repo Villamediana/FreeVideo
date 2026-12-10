@@ -282,4 +282,12 @@
     <string name="tube_code_new_title">Gerar outro código?</string>
     <string name="tube_code_new_body">O código de agora deixa de funcionar. Guarde o novo.</string>
     <string name="tube_code_too_many">Muitas tentativas. Tente de novo daqui a pouco.</string>
+    <string name="tube_tab_shorts">Shorts</string>
+    <string name="tube_new_from_channels">Novos dos seus canais</string>
+    <string name="tube_set_live_preview">Prévia em movimento</string>
+    <string name="tube_set_new_video_alerts">Avisar vídeos novos</string>
+    <string name="tube_set_skip_sponsors">Pular patrocínios</string>
+    <string name="tube_channel_new_videos">Vídeos novos</string>
+    <string name="tube_sponsor_skipped">Patrocínio pulado</string>
+    <string name="tube_new_video_from">Novo vídeo de %1$s</string>
 </resources>

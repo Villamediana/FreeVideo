@@ -41,6 +41,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
@@ -228,6 +231,22 @@ fun TubeSettingsScreen() {
                     Divider()
                     ToggleRow(Icons.Rounded.PictureInPictureAlt, Tiles.Play, stringResource(R.string.tube_set_pip), null, prefs.pictureInPicture) { on ->
                         scope.launch { tube.settings.setPictureInPicture(on) }
+                    }
+                    Divider()
+                    ToggleRow(Icons.Rounded.Animation, Tiles.Play, stringResource(R.string.tube_set_live_preview), null, prefs.livePreview) { on ->
+                        scope.launch { tube.settings.setLivePreview(on) }
+                    }
+                    Divider()
+                    ToggleRow(Icons.Rounded.FastForward, Tiles.Play, stringResource(R.string.tube_set_skip_sponsors), null, prefs.skipSponsors) { on ->
+                        scope.launch { tube.settings.setSkipSponsors(on) }
+                    }
+                    Divider()
+                    ToggleRow(Icons.Rounded.NotificationsActive, Tiles.Play, stringResource(R.string.tube_set_new_video_alerts), null, prefs.newVideoAlerts) { on ->
+                        if (on && Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        scope.launch {
+                            tube.settings.setNewVideoAlerts(on)
+                            com.villamediana.sound.tube.alerts.NewVideoWorker.schedule(context, on)
+                        }
                     }
                 }
             }

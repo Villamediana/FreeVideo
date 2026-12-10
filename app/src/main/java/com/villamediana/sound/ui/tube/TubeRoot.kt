@@ -52,6 +52,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.Home
@@ -116,7 +118,9 @@ fun TubeRoot(incoming: MutableStateFlow<Inbound?>) {
     val entry by controller.currentBackStackEntryAsState()
     val dest = entry?.destination
     val full = dest?.isFull() == true
-    val showMini = pState.active && sheet.route != null && !full
+    val onShorts = dest?.hasRoute(ShortsRoute::class) == true
+    // Shorts take the screen: the video's bar steps aside (the video waits paused) until another tab.
+    val showMini = pState.active && sheet.route != null && !full && !onShorts
     // A video already playing when the shell starts (the screen was rebuilt: a new language, the system
     // freeing memory): it comes back as the bar, never sound without a picture to stop it.
     LaunchedEffect(pState.video?.id) {
@@ -137,6 +141,19 @@ fun TubeRoot(incoming: MutableStateFlow<Inbound?>) {
     // YouTube in the language on screen (it changes with the app's language).
     val locales = androidx.compose.ui.platform.LocalConfiguration.current.locales
     LaunchedEffect(locales) { com.villamediana.sound.tube.ContentLanguage.apply(context) }
+    // New videos of the channels followed are announced: Android 13+ asks once for notifications
+    // (only for someone who follows channels, with the setting on).
+    val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return@LaunchedEffect
+        val store = context.getSharedPreferences("new_video_alerts", android.content.Context.MODE_PRIVATE)
+        if (store.getBoolean("asked", false)) return@LaunchedEffect
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return@LaunchedEffect
+        val subs = runCatching { tube.library.snapshot().subscriptions.isNotEmpty() }.getOrDefault(false)
+        if (!subs || !tube.settings.current().newVideoAlerts) return@LaunchedEffect
+        store.edit().putBoolean("asked", true).apply()
+        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     // A computer's QR code read by the phone's camera: "Ligar este computador?" over whatever is open.
     var computerCode by remember { mutableStateOf<com.villamediana.sound.social.ComputerLink.Code?>(null) }
     computerCode?.let { LinkComputerDialog(it, onDismiss = { computerCode = null }) }
@@ -181,9 +198,12 @@ fun TubeRoot(incoming: MutableStateFlow<Inbound?>) {
     // Scrolling down a page tucks the tabs away (more room for the videos); scrolling up brings them back.
     val tuck = remember { Animatable(0f) }
     LaunchedEffect(dest) { tuck.animateTo(0f, tween(200)) }
+    val shortsNow by rememberUpdatedState(onShorts)
     val tuckOnScroll = remember(tuck) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                // Sliding from Short to Short keeps the tabs where they are.
+                if (shortsNow) return Offset.Zero
                 val dy = consumed.y
                 if (dy < -6f && tuck.targetValue != 1f) shellScope.launch { tuck.animateTo(1f, tween(220)) }
                 else if (dy > 6f && tuck.targetValue != 0f) shellScope.launch { tuck.animateTo(0f, tween(220)) }
@@ -244,6 +264,7 @@ fun TubeRoot(incoming: MutableStateFlow<Inbound?>) {
                 },
             ) {
                 composable<FeedRoute> { Page { FeedScreen() } }
+                composable<ShortsRoute> { Page(Color.Black) { ShortsScreen() } }
                 composable<SubsRoute> { Page { SubsScreen() } }
                 composable<YouRoute> { Page { LibraryScreen() } }
                 composable<TubeSearchRoute> { Page { TubeSearchScreen() } }
@@ -334,17 +355,19 @@ private fun PauseInBackground(player: TubePlayer, activity: android.app.Activity
 // ------------------------------------------------------------------ bottom bar
 
 /**
- * Three icons, no words (TalkBack still reads each tab's name): the chosen one filled, in the page's
+ * Four icons, no words (TalkBack still reads each tab's name): the chosen one filled, in the page's
  * ink, with a short ember bar under it that glides from tab to tab.
  */
 @Composable
 private fun BottomBar(dest: NavDestination?, nav: TubeNavigator) {
     val home = dest?.hierarchy()?.any { it.hasRoute(FeedRoute::class) } == true || dest == null
+    val shorts = dest?.hasRoute(ShortsRoute::class) == true
     val subs = dest?.hasRoute(SubsRoute::class) == true
     val you = dest?.hasRoute(YouRoute::class) == true
     val index = when {
-        subs -> 1
-        you -> 2
+        shorts -> 1
+        subs -> 2
+        you -> 3
         home -> 0
         else -> -1
     }
@@ -352,15 +375,16 @@ private fun BottomBar(dest: NavDestination?, nav: TubeNavigator) {
     Column(Modifier.fillMaxWidth().background(ink)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(sc.Hairline))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_HEIGHT)) {
-            val slot = maxWidth / 3
+            val slot = maxWidth / 4
             val x by animateDpAsState(slot * index.coerceAtLeast(0) + (slot - INDICATOR_WIDTH) / 2, Motion.bouncy(), label = "barX")
             val shown by androidx.compose.animation.core.animateFloatAsState(if (index >= 0) 1f else 0f, tween(200), label = "barShown")
             Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 BarItem(stringResource(R.string.tube_tab_home), Icons.Outlined.Home, Icons.Rounded.Home, index == 0) {
                     if (dest?.hasRoute(FeedRoute::class) == true) nav.homeAgain.tryEmit(Unit) else nav.switchTab(FeedRoute)
                 }
-                BarItem(stringResource(R.string.tube_tab_subs), Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions, index == 1) { nav.switchTab(SubsRoute) }
-                BarItem(stringResource(R.string.tube_tab_library), Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary, index == 2) { nav.switchTab(YouRoute) }
+                BarItem(stringResource(R.string.tube_tab_shorts), Icons.Outlined.PlayCircle, Icons.Rounded.PlayCircle, index == 1) { nav.switchTab(ShortsRoute) }
+                BarItem(stringResource(R.string.tube_tab_subs), Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions, index == 2) { nav.switchTab(SubsRoute) }
+                BarItem(stringResource(R.string.tube_tab_library), Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary, index == 3) { nav.switchTab(YouRoute) }
             }
             Box(
                 Modifier

@@ -282,4 +282,12 @@
     <string name="tube_code_new_title">Make another code?</string>
     <string name="tube_code_new_body">The current code stops working. Keep the new one.</string>
     <string name="tube_code_too_many">Too many tries. Try again in a little while.</string>
+    <string name="tube_tab_shorts">Shorts</string>
+    <string name="tube_new_from_channels">New from your channels</string>
+    <string name="tube_set_live_preview">Moving previews</string>
+    <string name="tube_set_new_video_alerts">New video alerts</string>
+    <string name="tube_set_skip_sponsors">Skip sponsors</string>
+    <string name="tube_channel_new_videos">New videos</string>
+    <string name="tube_sponsor_skipped">Sponsor skipped</string>
+    <string name="tube_new_video_from">New video from %1$s</string>
 </resources>
