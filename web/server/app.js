@@ -80,6 +80,7 @@ const q = (url, name, max = 200) => (url.searchParams.get(name) ?? '').replace(/
 const PER_COMPUTER = 400;
 const UPSTREAM_PER_COMPUTER = 240;
 const IN_FLIGHT_PER_COMPUTER = 6;
+const LOCALIZE_PER_CALL = 12;
 
 export function createWeb({
   publicDir,
@@ -115,6 +116,32 @@ export function createWeb({
     });
   });
 
+  /**
+   * O RSS dá o título original (quase sempre inglês); a aba de vídeos do canal, pedida no idioma da pessoa,
+   * dá o traduzido. Troca o título pelo da aba: as já guardadas valem; aba nova só com folga no limite de
+   * quem pede (no máximo [LOCALIZE_PER_CALL] por vez — o resto fica com o título do RSS até a próxima).
+   */
+  const localized = async (lists, lang, who) => {
+    if (typeof tube.channel !== 'function') return lists.flat();
+    let fresh = 0;
+    const titled = await Promise.all(lists.map(async (items) => {
+      const id = items[0]?.channelId;
+      if (!id || !CHANNEL.test(id)) return items;
+      const key = `${lang}|channel|${id}`;
+      if (!cache.has(key)) {
+        if (fresh >= LOCALIZE_PER_CALL || !upstream.take(who, 1)) return items;
+        fresh++;
+      }
+      const page = await cache.get(key, HOUR, () => gate.run(() => tube.channel(id, lang))).catch(() => null);
+      const known = new Map((page?.videos ?? []).map((v) => [v.id, v]));
+      return items.map((v) => {
+        const k = known.get(v.id);
+        return k?.title ? { ...v, title: k.title, durationMs: v.durationMs || k.durationMs || 0 } : v;
+      });
+    }));
+    return titled.flat();
+  };
+
   const api = {
     search: (url, lang, who) => {
       const text = q(url, 'q', 150);
@@ -141,7 +168,7 @@ export function createWeb({
         spend(who);
         return gate.run(() => tube.latest(id));
       }).catch(() => [])));
-      return { items: out.flat() };
+      return { items: await localized(out, lang, who) };
     },
   };
 

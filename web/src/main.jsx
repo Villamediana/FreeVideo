@@ -54,16 +54,18 @@ function keepStorage() {
   }).catch(() => {});
 }
 
-/** O papel: claro por padrão (como o app), tinta azul de destaque. */
+/** Neutro, escuro por padrão (como o app 1.7: `look` substitui o antigo `mode`, que era claro por padrão). */
+const lookOf = (p) => p.look ?? 'dark';
 function look(p) {
-  const dark = p.mode === 'dark' || (p.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const m = lookOf(p);
+  const dark = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const html = document.documentElement;
   html.dataset.mode = dark ? 'dark' : 'light';
   const [, light, darkC] = ACCENTS.find(([id]) => id === p.accent) ?? ACCENTS[0];
   html.style.setProperty('--accent', dark ? darkC : light);
-  html.style.setProperty('--on-accent', dark ? '#1C1A17' : '#FFFFFF');
+  html.style.setProperty('--on-accent', dark ? '#0E0E10' : '#FFFFFF');
   html.lang = p.lang === 'en' ? 'en' : p.lang === 'es' ? 'es' : 'pt-BR';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1C1A17' : '#FAF7F1');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0E0E10' : '#FFFFFF');
 }
 
 function OtherTab({ t, onUse }) {

@@ -103,3 +103,22 @@ test('as novidades das inscrições contam um por canal fora do cache', async ()
     await close();
   }
 });
+
+test('latest: o título do RSS dá lugar ao da aba do canal no idioma da pessoa', async () => {
+  const ch = 'UC' + 'a'.repeat(22);
+  const tube = {
+    reset() {},
+    async latest(id) { return [{ id: 'vvvvvvvvvv1', title: 'Original title', channelId: id, durationMs: 0 }, { id: 'vvvvvvvvvv2', title: 'Only in RSS', channelId: id, durationMs: 0 }]; },
+    async channel(id, lang) { return { channel: { id }, videos: [{ id: 'vvvvvvvvvv1', title: lang === 'pt' ? 'Título traduzido' : 'Original title', durationMs: 61000 }] }; },
+  };
+  const passes = { check: async (h) => (h === 'pass-a' ? A : null) };
+  const web = createWeb({ publicDir: path.join(here, '..', 'public'), tube, passes, log: { error() {} } });
+  const { get, close } = await serve(web);
+  try {
+    const out = await (await get(`/api/latest?ids=${ch}&lang=pt`, 'pass-a')).json();
+    assert.deepEqual(out.items.map((v) => v.title), ['Título traduzido', 'Only in RSS']);
+    assert.equal(out.items[0].durationMs, 61000);
+  } finally {
+    await close();
+  }
+});

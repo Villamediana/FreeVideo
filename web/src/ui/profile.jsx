@@ -5,8 +5,8 @@ import { Cover, Dialog, Icon, useApp, useWatch } from './kit.jsx';
 import { LANGS } from './i18n.js';
 
 export const ACCENTS = [
-  ['ink', '#3F5B83', '#A9BCD8'], ['ember', '#CF6A58', '#F2A08F'], ['orange', '#C97A3E', '#F3B27E'], ['gold', '#B38B32', '#EACB7E'],
-  ['green', '#5E9874', '#A3D2B2'], ['teal', '#4E9396', '#98CFD0'], ['blue', '#5C80BE', '#A8BEE9'], ['purple', '#8A70C2', '#C5B3EC'], ['pink', '#C46B8E', '#EFAEC6'],
+  ['ink', '#2D5BD8', '#8AB4F8'], ['ember', '#E5533D', '#FF8A75'], ['orange', '#E0701F', '#FFB067'], ['gold', '#C7930A', '#F5C85A'],
+  ['green', '#1F9D5B', '#6FD69C'], ['teal', '#0E9AA0', '#5ED3D6'], ['blue', '#3D7BE0', '#9CC2FF'], ['purple', '#7B4FE0', '#C0A6FF'], ['pink', '#D6407A', '#FF9CC4'],
 ];
 
 export function Avatar({ me, size }) {
@@ -59,7 +59,7 @@ export function Profile() {
       </header>
       <section className="settings">
         <div className="set-row"><span><Icon name="sun" size={18} /> {app.t('theme')}</span>
-          <div className="seg">{['system', 'light', 'dark'].map((m) => <button key={m} type="button" className={(prefs.mode ?? 'light') === m ? 'on' : ''} onClick={() => app.setPrefs({ ...prefs, mode: m })}>{app.t(`mode_${m}`)}</button>)}</div>
+          <div className="seg">{['system', 'light', 'dark'].map((m) => <button key={m} type="button" className={(prefs.look ?? 'dark') === m ? 'on' : ''} onClick={() => app.setPrefs({ ...prefs, look: m })}>{app.t(`mode_${m}`)}</button>)}</div>
         </div>
         <div className="set-row"><span><Icon name="spark" size={18} /> {app.t('accent')}</span>
           <div className="swatches">{ACCENTS.map(([id, l, d]) => <button key={id} type="button" className={`swatch${(prefs.accent ?? 'ink') === id ? ' on' : ''}`} style={{ '--c': dark ? d : l }} aria-label={id} onClick={() => app.setPrefs({ ...prefs, accent: id })} />)}</div>
