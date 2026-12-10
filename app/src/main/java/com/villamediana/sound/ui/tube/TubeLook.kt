@@ -121,10 +121,10 @@ fun rememberPop(key: Boolean): Float {
 /** The shape of a feed card while the feed is on its way. */
 @Composable
 fun SkeletonCard(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(horizontal = Dimens.Gutter).padding(top = 6.dp, bottom = 18.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(ThumbShape).shimmer())
+    Column(modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).shimmer())
         Spacer(Modifier.height(12.dp))
-        Row {
+        Row(Modifier.padding(horizontal = Dimens.Gutter)) {
             Box(Modifier.size(38.dp).clip(CircleShape).shimmer())
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

@@ -66,6 +66,8 @@ object FeedEngine {
         /** How each source does, by [Source.name]. */
         val sourceStats: Map<String, SourceStat> = emptyMap(),
         val now: Long,
+        /** The app's language ("pt", "es", "en"): videos in another one come less, unless the person watches them. */
+        val language: String = "",
     ) {
         val isNew: Boolean get() = history.isEmpty() && liked.isEmpty() && subscriptions.isEmpty() && interests.isEmpty() && searches.isEmpty()
     }
@@ -97,6 +99,10 @@ object FeedEngine {
         val sourceBoost: Map<Source, Double>,
         val impressions: Map<String, Impression>,
         val isNew: Boolean,
+        /** The app's language. */
+        val language: String = "",
+        /** Share (0..1) of what the person watches in each title language. */
+        val languages: Map<String, Double> = emptyMap(),
     ) {
         fun affinity(channelUrl: String?, channelName: String): Double = channels[channelKey(channelUrl, channelName)] ?: 0.0
     }
@@ -137,6 +143,8 @@ object FeedEngine {
         var lnSq = 0.0
         var lnWeight = 0.0
         var lnCount = 0
+        val langWeights = HashMap<String, Double>()
+        var langTotal = 0.0
 
         fun addChannel(url: String?, name: String, w: Double) {
             if (name.isBlank() && url.isNullOrBlank()) return
@@ -165,6 +173,8 @@ object FeedEngine {
                 continue
             }
             val w = engagement(e, now)
+            titleLanguage(e.title)?.let { langWeights[it] = (langWeights[it] ?: 0.0) + w }
+            langTotal += w
             addChannel(e.channelUrl, e.channelName, w)
             addWords(words, e.title, w)
             if (tags.isNotEmpty()) addWords(words, tags.joinToString(" "), w * 0.8)
@@ -225,7 +235,8 @@ object FeedEngine {
         val subscribed = input.subscriptions.map { channelKey(it.channelUrl, it.name) }.toSet()
         val rnd = Random(seed)
         val seedPool = seedWeights.values.filter { it.videoId !in exclude && it.videoId !in dismissedVideos }
-        val pickedSeeds = weightedSample(seedPool, seedCount, rnd) { it.weight }
+        // Flattened (weight^0.6): the few strongest videos don't take every refresh, the feed moves around more.
+        val pickedSeeds = weightedSample(seedPool, seedCount, rnd) { it.weight.pow(0.6) }
         val maxSeed = pickedSeeds.maxOfOrNull { it.weight }?.takeIf { it > 0 } ?: 1.0
 
         // Topics: searches made, interests picked, and tags that come back in several videos watched.
@@ -271,6 +282,8 @@ object FeedEngine {
             sourceBoost = sourceBoost(input.sourceStats),
             impressions = input.impressions,
             isNew = input.isNew,
+            language = input.language,
+            languages = if (langTotal > 0) langWeights.mapValues { it.value / langTotal } else emptyMap(),
         )
     }
 
@@ -412,6 +425,9 @@ object FeedEngine {
             if (age != null && age > 21 * DAY) score *= 0.5
         }
         if (v.live && sub == 0.0) score *= 0.8
+        // A title in another language than the app's, from a channel the person doesn't follow: less of
+        // it — as much less as the person doesn't watch that language (watching it often, no change).
+        factor *= languageFactor(v.title, taste, followed = sub > 0 || aff > 0.1)
         // A channel the person keeps leaving: much less of it.
         if (aff < -0.1) factor *= (1 + aff * 1.5).coerceAtLeast(0.15)
         return Entry(v, (score * factor).coerceAtLeast(0.0), best.reason, list.map { it.reason.source }.toSet())
@@ -440,6 +456,57 @@ object FeedEngine {
         }
         return 1.0 - (1.0 - base) * (1.0 - 0.5 * fit)
     }
+
+    /**
+     * 0.4..1: how welcome a title's language is. The app's own (or one it can't tell): 1. Another one:
+     * 0.4, rising to 1 as that language reaches a third of what the person watches. Channels the person
+     * follows or watches a lot keep 1 (their language is the person's choice).
+     */
+    fun languageFactor(title: String, taste: Taste, followed: Boolean): Double {
+        if (followed || taste.language.isEmpty()) return 1.0
+        val lang = titleLanguage(title) ?: return 1.0
+        if (lang == taste.language) return 1.0
+        val share = taste.languages[lang] ?: 0.0
+        return 0.4 + 0.6 * (share * 3).coerceAtMost(1.0)
+    }
+
+    /**
+     * The language of a title ("pt", "es", "en") when it is clear, else null. Small words only these
+     * languages use (and ã/õ/ç, ñ/¿/¡) are counted; what is in brackets ("(Official Video)") is left out.
+     */
+    fun titleLanguage(title: String): String? {
+        val bare = title.replace(Regex("[\\(\\[【][^)\\]】]*[)\\]】]"), " ").lowercase()
+        val words = bare.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        var pt = words.count { it in PT_WORDS }.toDouble()
+        var es = words.count { it in ES_WORDS }.toDouble()
+        var en = words.count { it in EN_WORDS }.toDouble()
+        if (Regex("[ãõç]").containsMatchIn(bare)) pt += 1.5
+        if (Regex("[ñ¿¡]").containsMatchIn(bare)) es += 1.5
+        val ranked = listOf("pt" to pt, "es" to es, "en" to en).sortedByDescending { it.second }
+        val (best, top) = ranked[0]
+        val second = ranked[1].second
+        // Latin script without a hint of any of the three: another language (Japanese, Hindi…) is "other".
+        if (top == 0.0) return if (words.none { w -> w.any { it in 'a'..'z' } } && words.any { w -> w.any { it.isLetter() } }) "other" else null
+        return best.takeIf { top >= 1.5 && top >= second * 2 }
+    }
+
+    private val PT_WORDS = setOf(
+        "não", "você", "vocês", "com", "uma", "um", "do", "da", "dos", "das", "no", "na", "nos", "nas", "ao", "aos", "é", "são",
+        "está", "estão", "isso", "esse", "essa", "meu", "minha", "eu", "ele", "ela", "também", "muito", "muita", "mais", "melhor",
+        "pior", "quando", "porque", "fazer", "fiz", "vida", "dia", "hoje", "agora", "tudo", "coisa", "coisas", "até", "já", "pra",
+        "pro", "sobre", "nosso", "nossa", "primeira", "primeiro", "o", "os", "e", "em", "como", "foi", "vai", "ficou", "ninguém",
+    )
+    private val ES_WORDS = setOf(
+        "el", "los", "las", "la", "del", "con", "una", "un", "y", "es", "en", "que", "por", "para", "como", "más", "muy", "pero",
+        "esto", "este", "esta", "eso", "yo", "mi", "tu", "su", "fue", "hay", "todo", "nadie", "cuando", "porque", "hoy", "ahora",
+        "mejor", "peor", "hacer", "hice", "vida", "día", "cosas", "así", "también", "nuestro", "nuestra", "primera", "primer",
+    )
+    private val EN_WORDS = setOf(
+        "the", "and", "you", "your", "with", "this", "that", "how", "why", "what", "is", "are", "was", "of", "to", "in", "on",
+        "my", "i", "it", "we", "for", "at", "from", "best", "worst", "every", "first", "day", "life", "things", "when", "can",
+        "will", "don't", "i'm", "it's", "we", "our", "they", "made", "make", "made", "into", "out", "people", "world", "should",
+    )
 
     /** 0..1: how well a length fits what the person watches to the end (0.5 while unknown). */
     fun durationFit(durationMs: Long, taste: DurationTaste?): Double {

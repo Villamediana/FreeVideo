@@ -109,6 +109,10 @@ class TubePlayer(
 
     private var exo: ExoPlayer? = null
     private var loadJob: Job? = null
+    /** The sponsored stretches of the video playing ([SponsorBlock]), and which were skipped already. */
+    private var sponsorSegments: Pair<String, List<com.villamediana.sound.tube.online.SponsorBlock.Segment>>? = null
+    private val sponsorSkipped = HashSet<Long>()
+    private var sponsorJob: Job? = null
     private var countdownJob: Job? = null
     private var tickJob: Job? = null
 
@@ -285,6 +289,7 @@ class TubePlayer(
                 return@launch
             }
             if (exo !== player || _state.value.video?.id != video.id) return@launch
+            loadSponsors(video.id)
             _state.value = _state.value.copy(height = minOf(stream.width, stream.height).takeIf { it > 0 } ?: stream.height)
             player.setMediaSource(mediaSource(video, stream), if (stream.hlsUrl != null) C.TIME_UNSET else startAtMs)
             applySpeed()
@@ -293,6 +298,43 @@ class TubePlayer(
             // The rest of the video goes to the disk cache while it plays (all of it on Wi-Fi, a stretch on mobile data).
             nowPlaying = video.id to stream
             if (stream.hlsUrl == null) prefetcher.start(video.id, stream, withVideo = !background, fromMs = startAtMs, durationMs = video.durationMs)
+        }
+    }
+
+    /** Fetches [id]'s sponsored stretches (when skipping them is on); a stretch the person seeks back into plays. */
+    private fun loadSponsors(id: String) {
+        if (sponsorSegments?.first == id) return
+        sponsorSegments = null
+        sponsorSkipped.clear()
+        if (!prefs.skipSponsors) return
+        main.launch {
+            val list = runCatching { source.sponsors.segments(id) }.getOrDefault(emptyList())
+            if (_state.value.video?.id == id) {
+                sponsorSegments = id to list
+                if (exo?.isPlaying == true) watchSponsors()
+            }
+        }
+    }
+
+    /** While playing: entering a sponsored stretch jumps to its end (once per stretch), with a short note. */
+    private fun watchSponsors() {
+        val (id, segments) = sponsorSegments ?: return
+        if (segments.isEmpty() || !prefs.skipSponsors) return
+        sponsorJob?.cancel()
+        sponsorJob = main.launch {
+            while (isActive) {
+                val p = exo ?: break
+                if (_state.value.video?.id != id) break
+                val pos = p.currentPosition
+                val hit = segments.firstOrNull { pos >= it.startMs && pos < it.endMs - 500 && it.startMs !in sponsorSkipped }
+                if (hit != null) {
+                    sponsorSkipped += hit.startMs
+                    val end = if (p.duration > 0) minOf(hit.endMs, p.duration - 500) else hit.endMs
+                    p.seekTo(end)
+                    android.widget.Toast.makeText(context, R.string.tube_sponsor_skipped, android.widget.Toast.LENGTH_SHORT).show()
+                }
+                delay(400)
+            }
         }
     }
 
@@ -578,9 +620,11 @@ class TubePlayer(
             _state.value = _state.value.copy(playing = isPlaying, error = if (isPlaying) null else _state.value.error)
             if (isPlaying) {
                 resumeTicking()
+                watchSponsors()
             } else {
                 pauseTicking()
                 flush()
+                sponsorJob?.cancel()
             }
         }
 

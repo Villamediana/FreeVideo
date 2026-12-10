@@ -59,7 +59,7 @@ data class Settings(
     val chordInstrument: String = "VIOLAO",
     /** "Tocar junto": with the chords on, the lyrics become a stage with the chord ringing now, the next and when it comes. */
     val chordsPlayAlong: Boolean = false,
-    val theme: ThemeMode = ThemeMode.LIGHT,
+    val theme: ThemeMode = ThemeMode.DARK,
     /** Highlight color id (see [com.villamediana.sound.ui.theme.SoundAccents]). */
     val accent: String = "ink",
     /** Genres picked on the first Home ("O que você curte?"), ids of [com.villamediana.sound.discover.GenreCatalog]. */
@@ -92,7 +92,8 @@ class SettingsStore(private val context: Context) {
         val chords = booleanPreferencesKey("chords")
         val chordInstrument = stringPreferencesKey("chord_instrument")
         val chordsPlayAlong = booleanPreferencesKey("chords_play_along")
-        val theme = stringPreferencesKey("theme")
+        // "theme_v2" (FreeVideo 1.7): the new neutral look starts dark for everyone once; the choice is kept from then on.
+        val theme = stringPreferencesKey("theme_v2")
         val accent = stringPreferencesKey("accent")
         val genres = stringSetPreferencesKey("favorite_genres")
         val genresChosen = booleanPreferencesKey("genres_chosen")
@@ -119,7 +120,7 @@ class SettingsStore(private val context: Context) {
             chords = p[K.chords] ?: false,
             chordInstrument = p[K.chordInstrument] ?: "VIOLAO",
             chordsPlayAlong = p[K.chordsPlayAlong] ?: false,
-            theme = p[K.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.LIGHT,
+            theme = p[K.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             accent = p[K.accent] ?: "ink",
             favoriteGenres = p[K.genres].orEmpty(),
             genresChosen = p[K.genresChosen] ?: false,

@@ -37,8 +37,16 @@ internal object OnlineErrors {
                 is AgeRestrictedContentException -> return OnlineException.Kind.AGE_RESTRICTED
                 is GeographicRestrictionException, is UnsupportedContentInCountryException -> return OnlineException.Kind.GEO_BLOCKED
                 is ContentNotAvailableException -> {
+                    // NewPipe knows YouTube's refusals only in English; asked in Portuguese / Spanish (FreeVideo
+                    // speaks the app's language to YouTube) they come as plain "not available": told apart here.
                     val msg = c.message.orEmpty().lowercase()
-                    return if ("exist" in msg || "not found" in msg) OnlineException.Kind.NOT_FOUND else OnlineException.Kind.UNAVAILABLE
+                    return when {
+                        "bot" in msg && ("login" in msg || "sign in" in msg || "confirm" in msg) -> OnlineException.Kind.RATE_LIMITED
+                        "idade" in msg || "edad" in msg || " age" in msg -> OnlineException.Kind.AGE_RESTRICTED
+                        "país" in msg || "pais" in msg || "country" in msg || "região" in msg || "región" in msg -> OnlineException.Kind.GEO_BLOCKED
+                        "exist" in msg || "not found" in msg -> OnlineException.Kind.NOT_FOUND
+                        else -> OnlineException.Kind.UNAVAILABLE
+                    }
                 }
                 is ContentNotSupportedException, is AccountTerminatedException -> return OnlineException.Kind.UNAVAILABLE
                 is UnknownHostException, is ConnectException, is NoRouteToHostException, is SocketTimeoutException,

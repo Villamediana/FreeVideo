@@ -32,6 +32,12 @@ data class TubePrefs(
     val captionsOn: Boolean = false,
     /** The language of the captions chosen ("" = the app's). */
     val captionLanguage: String = "",
+    /** The card resting in the middle of the home plays without sound (Wi-Fi only). */
+    val livePreview: Boolean = true,
+    /** A notification when a channel followed posts a new video. */
+    val newVideoAlerts: Boolean = true,
+    /** Sponsored stretches (SponsorBlock, marked by viewers) are skipped. */
+    val skipSponsors: Boolean = true,
 )
 
 class TubeSettings(private val context: Context) {
@@ -45,6 +51,9 @@ class TubeSettings(private val context: Context) {
         val speed = floatPreferencesKey("speed")
         val captionsOn = booleanPreferencesKey("captions_on")
         val captionLanguage = androidx.datastore.preferences.core.stringPreferencesKey("caption_language")
+        val livePreview = booleanPreferencesKey("live_preview")
+        val newVideoAlerts = booleanPreferencesKey("new_video_alerts")
+        val skipSponsors = booleanPreferencesKey("skip_sponsors")
     }
 
     val prefs: Flow<TubePrefs> = context.tubeStore.data.map { p ->
@@ -58,6 +67,9 @@ class TubeSettings(private val context: Context) {
             speed = p[K.speed]?.takeIf { it in SPEEDS } ?: 1f,
             captionsOn = p[K.captionsOn] ?: false,
             captionLanguage = p[K.captionLanguage].orEmpty(),
+            livePreview = p[K.livePreview] ?: true,
+            newVideoAlerts = p[K.newVideoAlerts] ?: true,
+            skipSponsors = p[K.skipSponsors] ?: true,
         )
     }
 
@@ -69,6 +81,9 @@ class TubeSettings(private val context: Context) {
     suspend fun setKeepPlayingInBackground(v: Boolean) = context.tubeStore.edit { it[K.background] = v }
     suspend fun setPictureInPicture(v: Boolean) = context.tubeStore.edit { it[K.pip] = v }
     suspend fun setInterestsAsked(v: Boolean) = context.tubeStore.edit { it[K.interestsAsked] = v }
+    suspend fun setLivePreview(v: Boolean) = context.tubeStore.edit { it[K.livePreview] = v }
+    suspend fun setNewVideoAlerts(v: Boolean) = context.tubeStore.edit { it[K.newVideoAlerts] = v }
+    suspend fun setSkipSponsors(v: Boolean) = context.tubeStore.edit { it[K.skipSponsors] = v }
     suspend fun setSpeed(v: Float) = context.tubeStore.edit { it[K.speed] = v }
     suspend fun setCaptions(on: Boolean, language: String?) = context.tubeStore.edit {
         it[K.captionsOn] = on

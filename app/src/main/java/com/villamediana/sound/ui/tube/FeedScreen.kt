@@ -138,6 +138,21 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     // Cards rise into place the first time they show (the first screenful one after the other).
     val risen = remember { HashSet<String>() }
 
+    // The card at rest plays its video without sound — on Wi-Fi, with the page in front (no video page
+    // over it, nothing else playing, the app on screen).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tube = com.villamediana.sound.SoundApplication.graph.tube
+    val prefs by tube.settings.prefs.collectAsState(initial = com.villamediana.sound.tube.data.TubePrefs(livePreview = false))
+    val playing by remember { tube.player.state }.collectAsState()
+    val sheetUp by remember { derivedStateOf { nav.sheet.route != null && nav.sheet.expansion.value > 0.3f } }
+    var resumed by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    val moving = remember(centered, prefs.livePreview) { previewAllowed(context, prefs.livePreview) } && resumed && !sheetUp && !playing.playing
+    val previewKey = if (resumed && !sheetUp) centered else null
+
     // Sliding the list sideways: the next / previous topic (the cards follow the finger, then the new ones come in).
     val order = remember(chips) { listOf<TopicChip?>(null) + chips }
     val swipe = remember { Animatable(0f) }
@@ -234,7 +249,39 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                     }
                     if (state.entries.isNotEmpty()) item(key = "foryou") { Spacer(Modifier.height(8.dp)) }
                 }
-                feedItems("v:", state.entries, watched, nav, onMenu = { menu = it }, onSeen = vm::seen, centered = centered, risen = risen, slide = slide)
+                // The uploads shelf already shows those: not twice.
+                val shelfIds = state.uploads.map { it.id }.toSet()
+                val cards = if (shelfIds.isEmpty()) state.entries else state.entries.filter { it.video.id !in shelfIds }
+                feedItems("v:", cards.take(UPLOADS_AFTER), watched, nav, onMenu = { menu = it }, onSeen = vm::seen, centered = previewKey, moving = moving, risen = risen, slide = slide)
+                if (state.uploads.isNotEmpty() && cards.size >= UPLOADS_AFTER) {
+                    item(key = "uploads") {
+                        Column(Modifier.padding(bottom = 18.dp).animateItem(fadeInSpec = tween(260), fadeOutSpec = null).graphicsLayer(slide)) {
+                            TubeSectionHeader(title = stringResource(R.string.tube_new_from_channels), modifier = Modifier.padding(top = 0.dp))
+                            LazyRow(contentPadding = PaddingValues(horizontal = Dimens.Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(state.uploads, key = { "u:" + it.id }) { v ->
+                                    ShelfVideo(
+                                        v,
+                                        onClick = { nav.openVideo(v, source = FeedEngine.Source.SUBSCRIPTION) },
+                                        onMore = { menu = VideoMenuTarget(v, feedback = false) },
+                                        progress = watched[v.id]?.progress ?: 0f,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                feedItems("v:", cards.drop(UPLOADS_AFTER).take(SHORTS_AFTER - UPLOADS_AFTER), watched, nav, onMenu = { menu = it }, onSeen = vm::seen, centered = previewKey, moving = moving, risen = risen, slide = slide, offset = UPLOADS_AFTER)
+                if (state.shorts.isNotEmpty() && cards.size >= SHORTS_AFTER) {
+                    item(key = "shorts") {
+                        ShortsShelf(
+                            state.shorts,
+                            onOpen = { i -> nav.openShorts(state.shorts, i) },
+                            modifier = Modifier.padding(bottom = 18.dp).animateItem(fadeInSpec = tween(260), fadeOutSpec = null).graphicsLayer(slide),
+                        )
+                    }
+                }
+                feedItems("v:", cards.drop(SHORTS_AFTER), watched, nav, onMenu = { menu = it }, onSeen = vm::seen, centered = previewKey, moving = moving, risen = risen, slide = slide, offset = SHORTS_AFTER)
                 when {
                     state.loading && state.entries.isEmpty() -> items(4, key = { "sk$it" }) { SkeletonCard() }
                     state.error && state.entries.isEmpty() -> item(key = "error") {
@@ -249,7 +296,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                     state.entries.isNotEmpty() -> items(2, key = { "more$it" }) { SkeletonCard() }
                 }
             } else {
-                feedItems("c:" + state.chip?.label + ":", state.chipEntries, watched, nav, onMenu = { menu = it }, onSeen = {}, centered = centered, risen = risen, slide = slide)
+                feedItems("c:" + state.chip?.label + ":", state.chipEntries, watched, nav, onMenu = { menu = it }, onSeen = {}, centered = previewKey, moving = moving, risen = risen, slide = slide)
                 when {
                     state.chipLoading && state.chipEntries.isEmpty() -> items(4, key = { "csk$it" }) { SkeletonCard() }
                     state.chipError && state.chipEntries.isEmpty() -> item(key = "chipError") {
@@ -283,10 +330,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedItems(
     onMenu: (VideoMenuTarget) -> Unit,
     onSeen: (FeedEngine.Entry) -> Unit,
     centered: String?,
+    moving: Boolean,
     risen: MutableSet<String>,
     slide: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
+    /** Where these cards start in the whole list (the first screenful rises one after the other). */
+    offset: Int = 0,
 ) {
-    itemsIndexed(entries, key = { _, it -> keyPrefix + it.video.id }) { index, e ->
+    itemsIndexed(entries, key = { _, it -> keyPrefix + it.video.id }) { i, e ->
+        val index = i + offset
         val key = keyPrefix + e.video.id
         // On screen for a moment: the feed notes it was shown.
         LaunchedEffect(e.video.id) {
@@ -300,6 +351,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedItems(
             progress = watched[e.video.id]?.progress ?: 0f,
             onChannel = e.video.channelUrl?.let { url -> { nav.openChannel(url, e.video.channelName, e.video.channelAvatar) } },
             previewing = centered == key,
+            moving = moving,
+            edge = true,
             modifier = Modifier
                 .animateItem(fadeInSpec = null, fadeOutSpec = null)
                 .rise(key, if (index < 6) index else 0, risen)
@@ -456,6 +509,9 @@ private fun Modifier.rise(key: String, order: Int, risen: MutableSet<String>): M
         translationY = (1f - t.value) * distance
     }
 }
+
+private const val UPLOADS_AFTER = 2
+private const val SHORTS_AFTER = 7
 
 /** The feed card nearest the middle of the list's window (its key), if any. */
 private fun centerKey(info: androidx.compose.foundation.lazy.LazyListLayoutInfo): String? {

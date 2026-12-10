@@ -9,9 +9,10 @@ import java.io.File
  * The last home feed on disk: opening the app shows it at once while a fresh one is gathered
  * (and it is what's there without network).
  */
-class FeedCache(private val file: File) {
+class FeedCache(private val file: File, private val language: () -> String = { "" }) {
+    /** [lang]: the app's language when it was saved — the titles are in it; another language starts afresh. */
     @Serializable
-    private data class Saved(val savedAt: Long, val entries: List<SavedEntry>)
+    private data class Saved(val savedAt: Long, val entries: List<SavedEntry>, val lang: String = "")
 
     @Serializable
     private data class SavedEntry(val video: VideoItem, val reason: String, val detail: String = "")
@@ -20,7 +21,9 @@ class FeedCache(private val file: File) {
 
     fun read(): List<FeedEngine.Entry> = runCatching {
         if (!file.exists()) return emptyList()
-        json.decodeFromString<Saved>(file.readText()).entries.map { e ->
+        val saved = json.decodeFromString<Saved>(file.readText())
+        if (saved.lang != language()) return emptyList()
+        saved.entries.map { e ->
             val reason = when (e.reason) {
                 "related" -> FeedEngine.Reason.Related(e.detail)
                 "similar" -> FeedEngine.Reason.Similar(e.detail)
@@ -36,7 +39,9 @@ class FeedCache(private val file: File) {
     fun write(entries: List<FeedEngine.Entry>, now: Long = System.currentTimeMillis()) {
         runCatching {
             val saved = Saved(
-                now,
+                lang = language(),
+                savedAt = now,
+                entries =
                 entries.take(MAX).map { e ->
                     when (val r = e.reason) {
                         is FeedEngine.Reason.Related -> SavedEntry(e.video, "related", r.seedTitle)

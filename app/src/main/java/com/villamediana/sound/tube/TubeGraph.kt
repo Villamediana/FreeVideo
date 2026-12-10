@@ -24,9 +24,36 @@ class TubeGraph(private val context: Context, private val http: OkHttpClient, pr
         TubeSource(http)
     }
     val feed: FeedLoader by lazy {
-        FeedLoader(source, library, starterTopics = { context.resources.getStringArray(R.array.tube_starter_topics).toList() })
+        FeedLoader(
+            source,
+            library,
+            starterTopics = { context.resources.getStringArray(R.array.tube_starter_topics).toList() },
+            language = { ContentLanguage.of(context).language },
+            discoveryTopics = {
+                listOf(
+                    R.string.tube_q_music, R.string.tube_q_games, R.string.tube_q_news, R.string.tube_q_sports, R.string.tube_q_comedy,
+                    R.string.tube_q_tech, R.string.tube_q_cooking, R.string.tube_q_science, R.string.tube_q_movies, R.string.tube_q_podcasts,
+                ).map { context.getString(it) }
+            },
+        )
     }
-    val feedCache: FeedCache by lazy { FeedCache(File(context.filesDir, "feed.json")) }
+    val shorts: com.villamediana.sound.tube.feed.ShortsLoader by lazy {
+        com.villamediana.sound.tube.feed.ShortsLoader(
+            source,
+            library,
+            starterTopics = { context.resources.getStringArray(R.array.tube_starter_topics).toList() },
+            language = { ContentLanguage.of(context).language },
+        )
+    }
+    /** The Shorts tab's player (sound, looping). */
+    val shortsPlayer: com.villamediana.sound.tube.player.ClipPlayer by lazy {
+        com.villamediana.sound.tube.player.ClipPlayer(context, scope, source, maxHeight = { 720 }, muted = false)
+    }
+    /** The home's moving thumbnail (no sound, light picture). */
+    val previewPlayer: com.villamediana.sound.tube.player.ClipPlayer by lazy {
+        com.villamediana.sound.tube.player.ClipPlayer(context, scope, source, maxHeight = { 360 }, muted = true)
+    }
+    val feedCache: FeedCache by lazy { FeedCache(File(context.filesDir, "feed.json"), language = { ContentLanguage.of(context).language }) }
     val player: TubePlayer by lazy { TubePlayer(context, scope, source, library, settings) }
     /** The profile, its vault (with the other phones and computers of the profile) and the computers linked. */
     val account: com.villamediana.sound.tube.account.TubeAccountHub by lazy {

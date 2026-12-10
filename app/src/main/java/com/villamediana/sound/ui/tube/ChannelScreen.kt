@@ -258,6 +258,7 @@ fun ChannelScreen(route: ChannelRoute) {
                             onMore = { menu = VideoMenuTarget(r.video) },
                             progress = watched[r.video.id] ?: 0f,
                             showChannel = false,
+                            edge = true,
                         )
                         is SearchResult.Playlist -> PlaylistRow(r.playlist, onClick = { nav.openPlaylist(r.playlist) })
                         is SearchResult.Channel -> Unit

@@ -10,6 +10,9 @@ import com.villamediana.sound.online.VideoStreams
 import com.villamediana.sound.online.YouTubeLinks
 import com.villamediana.sound.online.onlineCall
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -50,6 +53,23 @@ class TubeSource(private val http: OkHttpClient) {
 
     private val service: YoutubeService get() = ServiceList.YouTube
 
+    /** Sponsored stretches to skip ([SponsorBlock]). */
+    val sponsors = SponsorBlock(http)
+
+    /**
+     * NewPipe speaks only British English to YouTube (it lists no other language for it): every
+     * extractor is told the app's language and country here, so titles, dates and suggestions come in
+     * Portuguese / Spanish (NewPipe reads their dates; [com.villamediana.sound.online.LocalCounts] fixes
+     * "132 mi" counts for it).
+     */
+    private fun <E : org.schabi.newpipe.extractor.Extractor> E.local(): E = apply {
+        forceLocalization(org.schabi.newpipe.extractor.NewPipe.getPreferredLocalization())
+        forceContentCountry(org.schabi.newpipe.extractor.NewPipe.getPreferredContentCountry())
+    }
+
+    private fun tabInfo(handler: ListLinkHandler): ChannelTabInfo =
+        service.getChannelTabExtractor(handler).local().also { it.fetchPage() }.let { ChannelTabInfo.getInfo(it) }
+
     private suspend fun <T> io(what: String, block: () -> T): T = withContext(Dispatchers.IO) {
         NewPipeHttp.init(http)
         onlineCall(what, block)
@@ -64,7 +84,7 @@ class TubeSource(private val http: OkHttpClient) {
         if (q.isEmpty()) return TubePage(emptyList())
         return io("search") {
             val handler = service.searchQHFactory.fromQuery(q, listOf(filterOf(kind)), "")
-            val extractor = service.getSearchExtractor(handler)
+            val extractor = service.getSearchExtractor(handler).local()
             extractor.fetchPage()
             val first = extractor.initialPage
             searchPage(handler, first.items, first.nextPage, emptySet())
@@ -74,7 +94,7 @@ class TubeSource(private val http: OkHttpClient) {
     suspend fun moreSearch(page: TubePage<SearchResult>): TubePage<SearchResult> {
         val cursor = page.cursor as? SearchCursor ?: return TubePage(emptyList())
         return io("search more") {
-            val more = SearchInfo.getMoreItems(service, cursor.handler, cursor.page)
+            val more = service.getSearchExtractor(cursor.handler).local().getPage(cursor.page)
             searchPage(cursor.handler, more.items, more.nextPage, cursor.seen)
         }
     }
@@ -87,7 +107,7 @@ class TubeSource(private val http: OkHttpClient) {
     }
 
     private fun toResult(item: InfoItem): SearchResult? = when (item) {
-        is StreamInfoItem -> videoOf(item)?.let { SearchResult.Video(it) }
+        is StreamInfoItem -> videoOf(item, searched = true)?.let { SearchResult.Video(it) }
         is ChannelInfoItem -> channelOf(item)?.let { SearchResult.Channel(it) }
         is PlaylistInfoItem -> playlistOf(item)?.let { SearchResult.Playlist(it) }
         else -> null
@@ -137,17 +157,19 @@ class TubeSource(private val http: OkHttpClient) {
         synchronized(locks.getOrPut(id) { Any() }) {
             synchronized(infos) {
                 // Fresh: only an extraction newer than this ask will do (another caller may have just made one).
-                infos[id]?.takeIf { if (fresh) it.at >= asked else asked - it.at < INFO_TTL_MS }?.let { return it.info }
+                // The app's language is part of the key: the title and the facts come in it.
+                infos[language() + id]?.takeIf { if (fresh) it.at >= asked else asked - it.at < INFO_TTL_MS }?.let { return it.info }
             }
-            val info = StreamInfo.getInfo(service, watchUrl(id))
-            synchronized(infos) { infos[id] = Cached(info, System.currentTimeMillis()) }
-            if (locks.size > 64) locks.keys.retainAll(synchronized(infos) { infos.keys.toSet() } + id)
+            val info = StreamInfo.getInfo(service.getStreamExtractor(watchUrl(id)).local().also { it.fetchPage() })
+            synchronized(infos) { infos[language() + id] = Cached(info, System.currentTimeMillis()) }
+            if (locks.size > 64) locks.keys.retainAll(synchronized(infos) { infos.keys.map { it.drop(LANG_KEY) }.toSet() } + id)
             return info
         }
     }
 
     suspend fun details(id: String): VideoDetails = io("details") {
         val info = info(id)
+        info.name?.trim()?.takeIf { it.isNotEmpty() }?.let { rememberTitle(id, it) }
         val related = info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it) }
             .filter { it.id != id }.distinctBy { it.id }
         VideoDetails(
@@ -284,7 +306,7 @@ class TubeSource(private val http: OkHttpClient) {
     private class CommentsCursor(val url: String, val page: Page)
 
     suspend fun comments(id: String): TubePage<CommentItem> = io("comments") {
-        val info = CommentsInfo.getInfo(service, watchUrl(id))
+        val info = CommentsInfo.getInfo(service.getCommentsExtractor(watchUrl(id)).local().also { it.fetchPage() })
         if (info.isCommentsDisabled) return@io TubePage(emptyList())
         TubePage(
             info.relatedItems.mapNotNull { commentOf(it, info.url) },
@@ -297,7 +319,7 @@ class TubeSource(private val http: OkHttpClient) {
     suspend fun replies(comment: CommentItem): TubePage<CommentItem> {
         val cursor = comment.repliesCursor as? CommentsCursor ?: return TubePage(emptyList())
         return io("replies") {
-            val more = CommentsInfo.getMoreItems(service, cursor.url, cursor.page)
+            val more = service.getCommentsExtractor(cursor.url).local().getPage(cursor.page)
             TubePage(more.items.mapNotNull { commentOf(it, cursor.url) }, more.nextPage?.let { CommentsCursor(cursor.url, it) })
         }
     }
@@ -305,7 +327,7 @@ class TubeSource(private val http: OkHttpClient) {
     suspend fun moreComments(page: TubePage<CommentItem>): TubePage<CommentItem> {
         val cursor = page.cursor as? CommentsCursor ?: return TubePage(emptyList())
         return io("comments more") {
-            val more = CommentsInfo.getMoreItems(service, cursor.url, cursor.page)
+            val more = service.getCommentsExtractor(cursor.url).local().getPage(cursor.page)
             TubePage(more.items.mapNotNull { commentOf(it, cursor.url) }, more.nextPage?.let { CommentsCursor(cursor.url, it) })
         }
     }
@@ -335,7 +357,7 @@ class TubeSource(private val http: OkHttpClient) {
     private class TabCursor(val tab: ListLinkHandler, val page: Page)
 
     suspend fun channel(url: String): ChannelPage = io("channel") {
-        val info = ChannelInfo.getInfo(service, url)
+        val info = ChannelInfo.getInfo(service.getChannelExtractor(url).local().also { it.fetchPage() })
         val channel = ChannelItem(
             url = info.url ?: url,
             name = info.name.orEmpty(),
@@ -357,7 +379,7 @@ class TubeSource(private val http: OkHttpClient) {
         val tab = (tabs.firstOrNull { it.kind == ChannelTabKind.VIDEOS } ?: tabs.firstOrNull { it.kind == ChannelTabKind.LIVE })?.handler as? ListLinkHandler
         val videos = tab?.let { t ->
             runCatching {
-                val tabInfo = ChannelTabInfo.getInfo(service, t)
+                val tabInfo = tabInfo(t)
                 tabPage(t, tabInfo.relatedItems, tabInfo.nextPage, channel)
             }.getOrNull()
         } ?: TubePage(emptyList())
@@ -367,14 +389,14 @@ class TubeSource(private val http: OkHttpClient) {
     /** The first page of one of a channel's tabs (videos, shorts, lives as videos; playlists as playlists). */
     suspend fun channelTab(tab: ChannelTab, channel: ChannelItem): TubePage<SearchResult> = io("channel tab") {
         val handler = tab.handler as ListLinkHandler
-        val info = ChannelTabInfo.getInfo(service, handler)
+        val info = tabInfo(handler)
         tabResults(handler, info.relatedItems, info.nextPage, channel)
     }
 
     suspend fun moreChannelTab(page: TubePage<SearchResult>, channel: ChannelItem): TubePage<SearchResult> {
         val cursor = page.cursor as? TabCursor ?: return TubePage(emptyList())
         return io("channel tab more") {
-            val more = ChannelTabInfo.getMoreItems(service, cursor.tab, cursor.page)
+            val more = service.getChannelTabExtractor(cursor.tab).local().getPage(cursor.page)
             tabResults(cursor.tab, more.items, more.nextPage, channel)
         }
     }
@@ -401,7 +423,7 @@ class TubeSource(private val http: OkHttpClient) {
     suspend fun moreChannelVideos(page: TubePage<VideoItem>, channel: ChannelItem): TubePage<VideoItem> {
         val cursor = page.cursor as? TabCursor ?: return TubePage(emptyList())
         return io("channel more") {
-            val more = ChannelTabInfo.getMoreItems(service, cursor.tab, cursor.page)
+            val more = service.getChannelTabExtractor(cursor.tab).local().getPage(cursor.page)
             tabPage(cursor.tab, more.items, more.nextPage, channel)
         }
     }
@@ -421,13 +443,17 @@ class TubeSource(private val http: OkHttpClient) {
     /**
      * A channel's latest uploads, light: its RSS feed (one small request, ~15 videos with dates and
      * views, no lengths). When the feed can't be read, the first page of its videos tab.
+     *
+     * The RSS feed always has the ORIGINAL title (an English channel's, in English) — not the one the
+     * channel translated for the person's language. Titles already seen in the app's language replace
+     * them here; [localize] fetches the others for the videos that will really be shown.
      */
     suspend fun latest(channelUrl: String, name: String? = null, avatar: String? = null): List<VideoItem> {
         val fromFeed = runCatching {
             io("feed") {
                 val extractor = service.getFeedExtractor(channelUrl) ?: return@io emptyList()
                 extractor.fetchPage()
-                extractor.initialPage.items.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it) }
+                extractor.initialPage.items.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it, original = true) }
             }
         }.getOrNull().orEmpty()
         val list = fromFeed.ifEmpty { runCatching { channel(channelUrl).videos.items }.getOrDefault(emptyList()) }
@@ -440,12 +466,119 @@ class TubeSource(private val http: OkHttpClient) {
         }
     }
 
+    /** A channel's Shorts (its Shorts tab, first page); empty when it has none. */
+    suspend fun channelShorts(channelUrl: String, name: String? = null, avatar: String? = null): List<VideoItem> = io("shorts") {
+        val id = service.channelLHFactory.fromUrl(channelUrl).id
+        val tab = service.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.SHORTS), "")
+        tabInfo(tab).relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it) }.map {
+            it.copy(
+                short = true,
+                channelName = it.channelName.ifBlank { name.orEmpty() },
+                channelUrl = it.channelUrl ?: channelUrl,
+                channelAvatar = it.channelAvatar ?: avatar,
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------------ titles in the app's language
+
+    /**
+     * Video → its title in the app's language (key: language + id), from every page YouTube answered in
+     * it. [Title.sure]: a page that translates titles (a channel's tabs, the kiosks, the watch page); the
+     * search answers with the original title, so what it says never replaces a sure one.
+     */
+    private class Title(val text: String, val sure: Boolean)
+
+    private val titles = object : LinkedHashMap<String, Title>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Title>?): Boolean = size > 4000
+    }
+
+    /** Videos whose title came from an RSS feed (key: language + id) and isn't known in the app's language yet. */
+    private val original = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Channels whose videos tab was read for their titles lately (key: language + channel) → when. */
+    private val localized = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun language(): String = runCatching { org.schabi.newpipe.extractor.NewPipe.getPreferredLocalization().languageCode }.getOrNull()
+        .orEmpty().padEnd(LANG_KEY, '_').take(LANG_KEY)
+
+    private fun rememberTitle(id: String, title: String, sure: Boolean = true) {
+        val key = language() + id
+        synchronized(titles) {
+            val old = titles[key]
+            if (sure || old == null || !old.sure) titles[key] = Title(title, sure)
+        }
+        if (sure) original.remove(key)
+    }
+
+    private fun knownTitle(id: String, sureOnly: Boolean = false): String? =
+        synchronized(titles) { titles[language() + id] }?.takeIf { it.sure || !sureOnly }?.text
+
+    /** True when [video]'s title is still the RSS one (it may be in another language). */
+    fun needsTitle(video: VideoItem): Boolean = (language() + video.id) in original
+
+    /**
+     * [videos] with their titles in the app's language: for those still carrying the RSS title, the
+     * channel's videos tab (which YouTube answers in the app's language, with the lengths too) is read
+     * once — [maxChannels] channels at most, a few at a time, each at most every [LOCALIZE_TTL_MS].
+     */
+    suspend fun localize(videos: List<VideoItem>, maxChannels: Int = 10): List<VideoItem> {
+        val missing = videos.filter { needsTitle(it) && !it.channelUrl.isNullOrBlank() }
+        if (missing.isEmpty()) return videos.map { v -> withKnownTitle(v).let { w -> if (!w.short && w.id in shortIds) w.copy(short = true) else w } }
+        val now = System.currentTimeMillis()
+        val lang = language()
+        val channels = missing.mapNotNull { it.channelUrl }.distinct()
+            .filter { now - (localized[lang + it] ?: 0L) > LOCALIZE_TTL_MS }
+            .take(maxChannels)
+        val lengths = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        kotlinx.coroutines.coroutineScope {
+            val gate = kotlinx.coroutines.sync.Semaphore(4)
+            channels.map { url ->
+                async {
+                    gate.withPermit {
+                        localized[lang + url] = now
+                        val wanted = missing.filter { it.channelUrl == url }.map { it.id }.toMutableSet()
+                        // The videos tab first; what isn't there (RSS lists Shorts as plain videos) is in the Shorts tab.
+                        for (kind in listOf(ChannelTabs.VIDEOS, ChannelTabs.SHORTS)) {
+                            if (wanted.isEmpty()) break
+                            val read = runCatching {
+                                kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                                    io("channel titles") {
+                                        val id = service.channelLHFactory.fromUrl(url).id
+                                        val tab = service.channelTabLHFactory.fromQuery(id, listOf(kind), "")
+                                        // videoOf remembers every title it reads (these are in the app's language).
+                                        tabInfo(tab).relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it) }
+                                    }
+                                }
+                            }.getOrNull().orEmpty()
+                            for (v in read) {
+                                if (v.durationMs > 0) lengths[v.id] = v.durationMs
+                                if (kind == ChannelTabs.SHORTS && v.id in wanted) shortIds += v.id
+                            }
+                            wanted.removeAll(read.map { it.id }.toSet())
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        return videos.map { v ->
+            withKnownTitle(v)
+                .let { w -> if (w.durationMs <= 0) lengths[w.id]?.let { w.copy(durationMs = it) } ?: w else w }
+                .let { w -> if (!w.short && w.id in shortIds) w.copy(short = true) else w }
+        }
+    }
+
+    /** Videos an RSS feed listed as plain videos that are Shorts (their channel's Shorts tab has them). */
+    private val shortIds: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun withKnownTitle(v: VideoItem): VideoItem = knownTitle(v.id, sureOnly = true)?.takeIf { it != v.title }?.let { v.copy(title = it) } ?: v
+
     // ------------------------------------------------------------------------ playlists
 
     private class PlaylistCursor(val url: String, val page: Page)
 
     suspend fun playlist(url: String): PlaylistPage = io("playlist") {
-        val info = PlaylistInfo.getInfo(service, url)
+        val info = service.getPlaylistExtractor(url).local().also { it.fetchPage() }.let { PlaylistInfo.getInfo(it) }
         PlaylistPage(
             playlist = PlaylistItem(
                 url = info.url ?: url,
@@ -464,7 +597,7 @@ class TubeSource(private val http: OkHttpClient) {
     suspend fun morePlaylist(page: TubePage<VideoItem>): TubePage<VideoItem> {
         val cursor = page.cursor as? PlaylistCursor ?: return TubePage(emptyList())
         return io("playlist more") {
-            val more = PlaylistInfo.getMoreItems(service, cursor.url, cursor.page)
+            val more = service.getPlaylistExtractor(cursor.url).local().getPage(cursor.page)
             TubePage(more.items.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it) }, more.nextPage?.let { PlaylistCursor(cursor.url, it) })
         }
     }
@@ -476,7 +609,7 @@ class TubeSource(private val http: OkHttpClient) {
 
     /** A kiosk's videos (em alta, música, games, ao vivo…); empty when YouTube doesn't answer it. */
     suspend fun kiosk(id: String): List<VideoItem> = io("kiosk") {
-        val extractor = service.kioskList.getExtractorById(id, null)
+        val extractor = service.kioskList.getExtractorById(id, null).local()
         extractor.fetchPage()
         extractor.initialPage.items.filterIsInstance<StreamInfoItem>().mapNotNull { videoOf(it) }
     }
@@ -517,10 +650,21 @@ class TubeSource(private val http: OkHttpClient) {
 
     // ------------------------------------------------------------------------ mapping
 
-    private fun videoOf(item: StreamInfoItem): VideoItem? {
+    /**
+     * [original]: it comes from an RSS feed, whose title is the channel's own (not the app's
+     * language): a title already known in the app's language is used instead, else it is noted for
+     * [localize]. Every other page is answered in the app's language: its title is remembered.
+     */
+    private fun videoOf(item: StreamInfoItem, original: Boolean = false, searched: Boolean = false): VideoItem? {
         val id = idOf(item.url) ?: return null
-        val name = item.name?.trim().orEmpty()
+        var name = item.name?.trim().orEmpty()
         if (name.isEmpty() || name == "[Private video]" || name == "[Deleted video]") return null
+        when {
+            original -> knownTitle(id)?.let { name = it } ?: this.original.add(language() + id)
+            // The search keeps a video's original title: a translated one already seen wins.
+            searched -> knownTitle(id, sureOnly = true)?.let { name = it } ?: rememberTitle(id, name, sure = false)
+            else -> rememberTitle(id, name)
+        }
         val type = item.streamType
         val live = type == StreamType.LIVE_STREAM || type == StreamType.AUDIO_LIVE_STREAM
         return VideoItem(
@@ -568,6 +712,12 @@ class TubeSource(private val http: OkHttpClient) {
     internal companion object {
         /** How long a video's extraction is reused (the watch page and the player share it). */
         const val INFO_TTL_MS = 20 * 60_000L
+
+        /** A channel's titles are read again for the app's language at most this often. */
+        const val LOCALIZE_TTL_MS = 30 * 60_000L
+
+        /** Length of the language prefix of the cache keys. */
+        const val LANG_KEY = 3
 
         fun watchUrl(id: String) = "https://www.youtube.com/watch?v=$id"
 

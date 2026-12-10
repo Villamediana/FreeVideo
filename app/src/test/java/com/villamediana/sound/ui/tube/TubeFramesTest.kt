@@ -91,6 +91,13 @@ class TubeFramesTest {
         rule.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.25f, durationMillis = 400) }
         settle(2_500)
         shot("02-home-scrolled")
+        rule.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.25f, durationMillis = 400) }
+        settle(2_500)
+        shot("02b-home-scrolled-more")
+
+        rule.onAllNodesWithContentDescription(str(R.string.tube_tab_shorts)).onFirst().performClick()
+        settle(8_000)
+        shot("02c-shorts")
 
         rule.onAllNodesWithContentDescription(str(R.string.tube_tab_subs)).onFirst().performClick()
         settle(6_000)
