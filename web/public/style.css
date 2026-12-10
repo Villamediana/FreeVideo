@@ -1,6 +1,6 @@
-/* FreeVideo no computador: o "papel" do app (ui/theme/Color.kt) — branco quente com texto cor de tinta,
-   destaque azul-caneta (a pessoa escolhe outro), claro por padrão; no escuro, carvão quente. Plus
-   Jakarta Sans. Ícones e rótulos curtos. */
+/* FreeVideo no computador: o mesmo visual do app 1.7 (ui/theme/Color.kt) — neutro, escuro por padrão
+   (claro branco limpo como opção), destaque azul (a pessoa escolhe outro). Plus Jakarta Sans.
+   Ícones e rótulos curtos. */
 @font-face {
   font-family: 'Jakarta';
   src: url('fonts/jakarta.ttf') format('truetype');
@@ -9,21 +9,21 @@
 }
 
 :root {
-  --accent: #3F5B83;
+  --accent: #2D5BD8;
   --on-accent: #FFFFFF;
   color-scheme: light;
-  --bg: #FAF7F1;
-  --s1: #F2EDE4;
-  --s2: #FFFDF9;
-  --s3: #E9E3D8;
-  --hair: #E7E0D4;
-  --text: #2E2A25;
-  --muted: #6F675C;
-  --faint: #A59C8F;
-  --danger: #C4554A;
-  --hover: rgba(46, 42, 37, .05);
-  --hover-2: rgba(46, 42, 37, .09);
-  --shadow: 0 18px 50px rgba(46, 42, 37, .18);
+  --bg: #FFFFFF;
+  --s1: #F1F1F3;
+  --s2: #FFFFFF;
+  --s3: #E4E4E8;
+  --hair: #E9E9ED;
+  --text: #0F0F12;
+  --muted: #5E5F67;
+  --faint: #9A9BA3;
+  --danger: #D93F3F;
+  --hover: rgba(15, 15, 18, .05);
+  --hover-2: rgba(15, 15, 18, .09);
+  --shadow: 0 18px 50px rgba(15, 15, 18, .16);
   --top-h: 60px;
   --rail: 76px;
   --rail-wide: 232px;
@@ -32,18 +32,18 @@
 
 :root[data-mode='dark'] {
   color-scheme: dark;
-  --bg: #1C1A17;
-  --s1: #26231F;
-  --s2: #2D2A25;
-  --s3: #38342E;
-  --hair: #34302A;
-  --text: #F1EBE0;
-  --muted: #B7AEA0;
-  --faint: #7E766A;
-  --danger: #F08A7E;
-  --hover: rgba(241, 235, 224, .06);
-  --hover-2: rgba(241, 235, 224, .1);
-  --shadow: 0 18px 50px rgba(0, 0, 0, .5);
+  --bg: #0E0E10;
+  --s1: #1B1B1E;
+  --s2: #222226;
+  --s3: #2D2D32;
+  --hair: #232327;
+  --text: #F3F3F5;
+  --muted: #A7A8AF;
+  --faint: #6C6D74;
+  --danger: #FF7A70;
+  --hover: rgba(243, 243, 245, .06);
+  --hover-2: rgba(243, 243, 245, .1);
+  --shadow: 0 18px 50px rgba(0, 0, 0, .55);
 }
 
 * { box-sizing: border-box; }
@@ -136,7 +136,7 @@ img { display: block; }
 .thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--s1); color: var(--faint); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); }
 .badge { position: absolute; right: 6px; bottom: 6px; padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, .78); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
-.badge.live { background: #C4554A; }
+.badge.live { background: #E5333D; }
 .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, .45); }
 .progress i { display: block; height: 100%; background: var(--accent); }
 .thumb.stack::before { content: ''; position: absolute; inset: 0 8% auto; height: 6px; transform: translateY(-6px); background: var(--s3); border-radius: 8px 8px 0 0; }
@@ -284,7 +284,7 @@ h2.day { font-size: 16px; text-transform: capitalize; margin: 24px 0 12px; }
 .menu-gap { width: 17px; flex: none; }
 .menu-sep { height: 1px; background: var(--hair); margin: 6px 0; }
 .menu-empty { padding: 8px 16px; color: var(--muted); }
-.scrim { position: fixed; inset: 0; z-index: 70; background: rgba(46, 42, 37, .45); display: grid; place-items: center; animation: fade .15s; }
+.scrim { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .5); display: grid; place-items: center; animation: fade .15s; }
 .scrim.leaving { animation: fade .15s reverse forwards; }
 @keyframes fade { from { opacity: 0; } }
 .dialog { width: min(420px, calc(100vw - 32px)); border-radius: 20px; background: var(--s2); box-shadow: var(--shadow); padding: 18px 20px 20px; animation: pop .18s var(--ease); }

@@ -8,6 +8,12 @@ export class Cache {
     this.flying = new Map(); // chave → Promise
   }
 
+  /** Já guardado e ainda valendo (ou a caminho). */
+  has(key) {
+    const hit = this.map.get(key);
+    return (hit !== undefined && this.clock() - hit.at < hit.ttl) || this.flying.has(key);
+  }
+
   async get(key, ttl, load) {
     const hit = this.map.get(key);
     if (hit && this.clock() - hit.at < hit.ttl) {
